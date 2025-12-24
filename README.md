@@ -1,6 +1,6 @@
-# 한국도로공사 STT 민원 시스템
+# Meeting STT System
 
-한국도로공사 고객 서비스를 위한 음성 인식(STT) 및 AI 응답 시스템입니다.
+회의 음성을 자동으로 텍스트로 변환하고 화자를 분리하는 STT 시스템입니다.
 
 ## 🚀 빠른 시작
 
@@ -30,8 +30,8 @@ http://localhost:7000
 
 ### 1. 저장소 클론
 ```bash
-git clone [repository-url]
-cd korea_highway_stt
+git clone https://github.com/back2zion/STT.git
+cd STT
 ```
 
 ### 2. UV 가상환경 생성 (기존 환경이 없는 경우)
@@ -61,7 +61,7 @@ pip install -r requirements.txt
 APP_HOST=0.0.0.0
 APP_PORT=7000
 DEBUG=False
-WHISPER_MODEL=large-v3
+WHISPER_MODEL=large
 EMBEDDING_MODEL=BM-K/KoSentenceBERT-ETRI
 DEVICE=cuda  # GPU 없으면 'cpu'로 변경
 ```
@@ -69,47 +69,41 @@ DEVICE=cuda  # GPU 없으면 'cpu'로 변경
 ## 🎯 주요 기능
 
 ### 1. 음성 인식 (STT)
-- **Whisper large-v3** 모델 사용
+- **Whisper large** 모델 사용
 - 한국어 음성을 텍스트로 변환
-- 실시간 스트리밍 지원
+- 최대 150분 회의 지원
 
-### 2. AI 응답 시스템
-- **한국어 임베딩** (KoSentenceBERT-ETRI)
-- **ChromaDB** 벡터 데이터베이스
-- 도로공사 관련 문서 기반 응답 생성
+### 2. 화자 분리 (Speaker Diarization)
+- **에너지 기반** 화자 분리 알고리즘
+- 여러 화자의 발화 구간 자동 분할
+- 화자별 발화 시간 및 비율 분석
 
-### 3. 민원 카테고리
-- 일반민원
-- 통행료문의
-- 하이패스문의
-- 도로상태문의
-- 휴게소문의
-- 사고/긴급상황
+### 3. 구조화된 출력
+- **TXT 파일** 자동 생성
+- 회의 정보, 화자 분석, 전체 전사 포함
+- 화자별 발화 구간 상세 정보
 
 ## 📁 프로젝트 구조
 
 ```
-korea_highway_stt/
+STT/
 ├── app.py                 # 메인 애플리케이션
-├── app_simple.py          # 간단한 테스트 서버
+├── app_minimal.py         # 경량 버전
 ├── requirements.txt       # Python 패키지 목록
 ├── .env                   # 환경 변수 설정
 ├── uv_venv/              # UV 가상환경
 ├── app/
-│   ├── models/           # AI 모델 저장 디렉토리
+│   ├── config.py         # 설정 관리
+│   ├── models/           # AI 모델 (Whisper, 화자분리)
+│   ├── services/         # 핵심 서비스 로직
+│   ├── security/         # 보안 검증
 │   ├── static/           # 정적 파일 (CSS, JS)
 │   └── templates/        # HTML 템플릿
-│       ├── index.html
-│       ├── index_new.html
-│       └── meeting_index.html
-├── data/
-│   ├── docs/             # 지식베이스 문서
-│   │   ├── emergency_guide.md
-│   │   ├── hipass_info.md
-│   │   └── toll_info.md
-│   └── vector_db/        # ChromaDB 벡터 저장소
+│       └── index.html
+├── output/               # TXT 파일 출력 디렉토리
+├── data/                 # 데이터 저장소
+├── tests/                # 단위 테스트
 └── logs/                 # 애플리케이션 로그
-    └── app.log
 ```
 
 ## 🔧 개발 모드
@@ -139,14 +133,18 @@ python test_simple.py
 
 ### 2. 음성 인식 API
 - **POST** `/api/transcribe`
-- 오디오 파일을 텍스트로 변환
+- 오디오 파일을 텍스트로 변환하고 화자 분리 수행
 - Request: `multipart/form-data`
-  - `file`: 오디오 파일
-  - `meeting_title`: 제목
-  - `meeting_type`: 유형
-  - `participants`: 참가자 목록
+  - `file`: 오디오 파일 (WAV, MP3, M4A, FLAC 등)
+  - `meeting_title`: 회의 제목
+  - `participants`: 참가자 목록 (쉼표로 구분)
+- Response: JSON (전사 결과, 화자 분석, TXT 파일 경로)
 
-### 3. WebSocket (실시간 스트리밍)
+### 3. TXT 파일 다운로드
+- **GET** `/api/download/{filename}`
+- 생성된 TXT 파일 다운로드
+
+### 4. WebSocket (실시간 스트리밍)
 - **WebSocket** `/ws/audio`
 - 실시간 음성 스트리밍 및 인식
 
@@ -199,7 +197,7 @@ uv_venv\Scripts\Activate.ps1
 | base | 1GB | 보통 | 빠름 |
 | small | 2GB | 좋음 | 보통 |
 | medium | 5GB | 매우 좋음 | 느림 |
-| large-v3 | 10GB | 최고 | 매우 느림 |
+| large | 10GB | 최고 | 매우 느림 |
 
 ## 📝 로그 확인
 
@@ -244,5 +242,5 @@ grep ERROR logs/app.log
 ## 🆘 지원
 
 문제 발생 시:
-- 이슈 생성: [GitHub Issues]
-- 이메일: [support@example.com]
+- 이슈 생성: [GitHub Issues](https://github.com/back2zion/STT/issues)
+- 저장소: https://github.com/back2zion/STT
