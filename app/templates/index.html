@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>데이터스트림즈 STT</title>
+    <link rel="icon" href="https://datastreams.co.kr/wp-content/uploads/sites/9/2022/11/favicon.svg" sizes="32x32" />
+    <link rel="icon" href="https://datastreams.co.kr/wp-content/uploads/sites/9/2022/11/favicon.svg" sizes="192x192" />
+    <link rel="apple-touch-icon" href="https://datastreams.co.kr/wp-content/uploads/sites/9/2022/11/favicon.svg" />
+    <meta name="msapplication-TileImage" content="https://datastreams.co.kr/wp-content/uploads/sites/9/2022/11/favicon.svg" />
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <style>
+        .recording-pulse {
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+        }
+        .speaker-bar {
+            transition: width 0.5s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <header class="bg-blue-700 text-white p-4 shadow-md">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold">데이터스트림즈 STT</h1>
+            <div class="flex items-center space-x-4">
+                <div id="statusIndicator" class="flex items-center space-x-2">
+                    <div class="w-3 h-3 bg-green-400 rounded-full"></div>
+                    <span class="text-sm">시스템 정상</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto py-6 px-4 flex flex-col lg:flex-row gap-6">
+        <!-- 왼쪽 패널 - 업로드 및 설정 -->
+        <div class="w-full lg:w-1/3 space-y-6">
+            <!-- 파일 업로드 -->
+            <div class="bg-white p-6 rounded-lg shadow-md">
+                <h2 class="text-lg font-semibold mb-4">음성 파일 업로드</h2>
+                
+                <form id="audioForm" class="space-y-4">
+                    <!-- 회의 정보 -->
+                    <div>
+                        <label class="block text-sm font-medium mb-2">회의 제목</label>
+                        <input type="text" id="meetingTitle" 
+                               class="w-full p-2 border rounded-md focus:ring-2 focus:ring-blue-500"
+                               placeholder="회의 제목을 입력하세요">
+                    </div>
+                    
+                    <!-- 참여자 -->
+                    <div>
+                        <label class="block text-sm font-medium mb-2">참여자 (쉼표로 구분)</label>
+                        <input type="text" id="participants" 
+                               class="w-full p-2 border rounded-md focus:ring-2 focus:ring-blue-500"
+                               placeholder="김철수, 이영희, 박민수">
+                    </div>
+                    
+                    <!-- 파일 선택 -->
+                    <div>
+                        <label class="block text-sm font-medium mb-2">오디오 파일</label>
+                        <input type="file" id="audioFile" accept="audio/*" 
+                               class="w-full p-2 border rounded-md focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    
+                    <!-- 업로드 버튼 -->
+                    <button type="submit" id="uploadBtn"
+                            class="w-full bg-blue-600 text-white py-3 px-4 rounded-md hover:bg-blue-700 
+                                   disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center">
+                        <span id="uploadText">분석 시작</span>
+                        <svg id="uploadSpinner" class="hidden animate-spin ml-2 h-5 w-5" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                    </button>
+                </form>
+            </div>
+            
+            <!-- 시스템 정보 -->
+            <div class="bg-blue-50 p-4 rounded-lg">
+                <h3 class="font-medium mb-2">시스템 정보</h3>
+                <div class="text-sm text-gray-700 space-y-1">
+                    <p id="whisperStatus">• Whisper: 로딩 중...</p>
+                    <p>• 화자 분리: 에너지 기반 분석</p>
+                    <p>• 지원 포맷: WAV, MP3, M4A, FLAC</p>
+                    <p>• 최대 파일 크기: 200MB (최대 150분 회의)</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 오른쪽 패널 - 결과 -->
+        <div class="w-full lg:w-2/3">
+            <!-- 처리 상태 -->
+            <div id="processingStatus" class="hidden bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6">
+                <div class="flex items-center">
+                    <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-yellow-600 mr-3"></div>
+                    <p class="text-yellow-800">오디오 파일을 분석하고 있습니다...</p>
+                </div>
+            </div>
+            
+            <!-- 결과 섹션 -->
+            <div id="resultsSection" class="hidden space-y-6">
+                <!-- 기본 정보 -->
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <h3 class="text-lg font-semibold mb-4">회의 정보</h3>
+                    <div class="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                            <span class="text-gray-600">제목:</span>
+                            <span id="resultTitle" class="ml-2 font-medium">-</span>
+                        </div>
+                        <div>
+                            <span class="text-gray-600">시간:</span>
+                            <span id="resultDuration" class="ml-2 font-medium">-</span>
+                        </div>
+                        <div>
+                            <span class="text-gray-600">화자 수:</span>
+                            <span id="resultSpeakers" class="ml-2 font-medium">-</span>
+                        </div>
+                        <div>
+                            <span class="text-gray-600">단어 수:</span>
+                            <span id="resultWords" class="ml-2 font-medium">-</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 화자 분석 -->
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <h3 class="text-lg font-semibold mb-4">화자 분석</h3>
+                    <div id="speakersContainer" class="space-y-3">
+                        <!-- 화자 정보가 여기에 추가됩니다 -->
+                    </div>
+                </div>
+                
+                <!-- 전사 결과 -->
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <h3 class="text-lg font-semibold mb-4">음성 인식 결과</h3>
+                    <div id="transcriptionText" 
+                         class="bg-gray-50 p-4 rounded-md border min-h-[200px] whitespace-pre-wrap">
+                        전사 결과가 여기에 표시됩니다.
+                    </div>
+                </div>
+                
+                <!-- 요약 -->
+                <div class="bg-white p-6 rounded-lg shadow-md">
+                    <h3 class="text-lg font-semibold mb-4">회의 요약</h3>
+                    <p id="summaryText" class="text-gray-700">
+                        요약이 여기에 표시됩니다.
+                    </p>
+                </div>
+            </div>
+            
+            <!-- 오류 메시지 -->
+            <div id="errorSection" class="hidden bg-red-50 border-l-4 border-red-400 p-4">
+                <div class="flex">
+                    <div class="ml-3">
+                        <p class="text-red-800 font-medium">처리 중 오류가 발생했습니다</p>
+                        <p id="errorMessage" class="text-red-600 text-sm mt-1"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // DOM 요소
+        const audioForm = document.getElementById('audioForm');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const uploadText = document.getElementById('uploadText');
+        const uploadSpinner = document.getElementById('uploadSpinner');
+        const processingStatus = document.getElementById('processingStatus');
+        const resultsSection = document.getElementById('resultsSection');
+        const errorSection = document.getElementById('errorSection');
+        const whisperStatus = document.getElementById('whisperStatus');
+
+        // 시스템 상태 확인
+        async function checkSystemStatus() {
+            try {
+                const response = await fetch('/health');
+                const status = await response.json();
+                
+                if (status.whisper_available) {
+                    whisperStatus.textContent = '• Whisper: 사용 가능';
+                    whisperStatus.className = 'text-green-600';
+                } else {
+                    whisperStatus.textContent = '• Whisper: 시뮬레이션 모드';
+                    whisperStatus.className = 'text-yellow-600';
+                }
+            } catch (error) {
+                whisperStatus.textContent = '• Whisper: 상태 확인 실패';
+                whisperStatus.className = 'text-red-600';
+            }
+        }
+
+        // 파일 업로드 및 처리
+        audioForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const fileInput = document.getElementById('audioFile');
+            const meetingTitle = document.getElementById('meetingTitle').value;
+            const participants = document.getElementById('participants').value;
+            
+            if (!fileInput.files[0]) {
+                showError('오디오 파일을 선택해주세요.');
+                return;
+            }
+            
+            // UI 상태 변경
+            setUploading(true);
+            hideResults();
+            hideError();
+            
+            try {
+                const formData = new FormData();
+                formData.append('file', fileInput.files[0]);
+                formData.append('meeting_title', meetingTitle);
+                formData.append('participants', participants);
+                
+                const response = await fetch('/api/transcribe', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || '처리 중 오류가 발생했습니다.');
+                }
+                
+                const result = await response.json();
+                displayResults(result);
+                
+            } catch (error) {
+                console.error('Upload error:', error);
+                showError(error.message);
+            } finally {
+                setUploading(false);
+            }
+        });
+
+        // UI 상태 함수들
+        function setUploading(isUploading) {
+            uploadBtn.disabled = isUploading;
+            if (isUploading) {
+                uploadText.textContent = '처리 중...';
+                uploadSpinner.classList.remove('hidden');
+                processingStatus.classList.remove('hidden');
+            } else {
+                uploadText.textContent = '분석 시작';
+                uploadSpinner.classList.add('hidden');
+                processingStatus.classList.add('hidden');
+            }
+        }
+
+        function displayResults(result) {
+            // 기본 정보
+            document.getElementById('resultTitle').textContent = result.meeting_title;
+            document.getElementById('resultDuration').textContent = result.duration;
+            document.getElementById('resultSpeakers').textContent = result.num_speakers;
+            document.getElementById('resultWords').textContent = result.word_count;
+            
+            // 화자 정보
+            const speakersContainer = document.getElementById('speakersContainer');
+            speakersContainer.innerHTML = '';
+            
+            result.speakers.forEach((speaker, index) => {
+                const speakerDiv = document.createElement('div');
+                speakerDiv.className = 'border rounded-lg p-3';
+                speakerDiv.innerHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="font-medium">${speaker.name}</span>
+                        <span class="text-sm text-gray-600">${speaker.percentage}%</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div class="speaker-bar bg-blue-600 h-2 rounded-full" 
+                             style="width: ${speaker.percentage}%"></div>
+                    </div>
+                    <div class="text-xs text-gray-500 mt-1">
+                        발언 시간: ${speaker.duration}
+                    </div>
+                `;
+                speakersContainer.appendChild(speakerDiv);
+            });
+            
+            // 전사 결과
+            document.getElementById('transcriptionText').textContent = result.transcription;
+            
+            // 요약
+            document.getElementById('summaryText').textContent = result.summary;
+            
+            // 결과 섹션 표시
+            resultsSection.classList.remove('hidden');
+        }
+
+        function showError(message) {
+            document.getElementById('errorMessage').textContent = message;
+            errorSection.classList.remove('hidden');
+        }
+
+        function hideError() {
+            errorSection.classList.add('hidden');
+        }
+
+        function hideResults() {
+            resultsSection.classList.add('hidden');
+        }
+
+        // 초기화
+        checkSystemStatus();
+    </script>
+</body>
+</html>

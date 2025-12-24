@@ -1,0 +1,65 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+.pytest_cache/
+
+# Virtual environments
+uv_venv/
+venv/
+.venv/
+env/
+.env
+
+# Environment variables
+.env.local
+.env.production
+
+# Logs
+logs/
+*.log
+server.log
+
+# Output files
+output/
+*.txt
+*.wav
+*.mp3
+*.m4a
+*.flac
+
+# Data directories
+data/vector_db/
+data/docs/
+*.db
+
+# Models (large files)
+app/models/*.pt
+app/models/*.pth
+*.model
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+test_audio.*
+python.exe.stackdump
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Coverage
+.coverage
+htmlcov/
