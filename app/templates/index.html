@@ -3,110 +3,376 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>데이터스트림즈 STT</title>
+    <title>AI Meeting Transcriber</title>
     <link rel="icon" href="https://datastreams.co.kr/wp-content/uploads/sites/9/2022/11/favicon.svg" sizes="32x32" />
     <link rel="icon" href="https://datastreams.co.kr/wp-content/uploads/sites/9/2022/11/favicon.svg" sizes="192x192" />
     <link rel="apple-touch-icon" href="https://datastreams.co.kr/wp-content/uploads/sites/9/2022/11/favicon.svg" />
     <meta name="msapplication-TileImage" content="https://datastreams.co.kr/wp-content/uploads/sites/9/2022/11/favicon.svg" />
-    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
-        .recording-pulse {
-            animation: pulse 1.5s infinite;
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        * { font-family: 'Inter', sans-serif; }
+        
+        .glass {
+            backdrop-filter: blur(16px) saturate(180%);
+            -webkit-backdrop-filter: blur(16px) saturate(180%);
+            background-color: rgba(17, 25, 40, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.125);
         }
-        @keyframes pulse {
-            0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
-            70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+        
+        .glass-light {
+            backdrop-filter: blur(16px) saturate(180%);
+            -webkit-backdrop-filter: blur(16px) saturate(180%);
+            background-color: rgba(255, 255, 255, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.18);
         }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #143C96 0%, #3A3A3A 50%, #000000 100%);
+        }
+        
+        .processing-step {
+            transition: all 0.5s ease;
+            transform: translateX(-10px);
+            opacity: 0.3;
+        }
+        
+        .processing-step.active {
+            transform: translateX(0);
+            opacity: 1;
+            background: linear-gradient(135deg, #143C96, #FF6414);
+            color: white;
+        }
+        
+        .processing-step.completed {
+            background: linear-gradient(135deg, #F9B212, #FF7F00);
+            color: white;
+            opacity: 1;
+            transform: translateX(0);
+        }
+        
+        .progress-bar {
+            transition: width 1s ease-in-out;
+        }
+        
+        .float-animation {
+            animation: float 6s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-20px); }
+            100% { transform: translateY(0px); }
+        }
+        
+        .pulse-ring {
+            animation: pulse-ring 1.25s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        
+        @keyframes pulse-ring {
+            0% { transform: scale(.33); }
+            80%, 100% { opacity: 0; }
+        }
+        
+        .upload-area {
+            transition: all 0.3s ease;
+        }
+        
+        .upload-area:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        
         .speaker-bar {
-            transition: width 0.5s ease-in-out;
+            transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
         }
     </style>
 </head>
-<body class="bg-gray-100 min-h-screen">
-    <header class="bg-blue-700 text-white p-4 shadow-md">
-        <div class="container mx-auto flex justify-between items-center">
-            <h1 class="text-xl font-bold">데이터스트림즈 STT</h1>
-            <div class="flex items-center space-x-4">
-                <div id="statusIndicator" class="flex items-center space-x-2">
-                    <div class="w-3 h-3 bg-green-400 rounded-full"></div>
-                    <span class="text-sm">시스템 정상</span>
+<body class="min-h-screen gradient-bg">
+    <!-- Background Effects -->
+    <div class="fixed inset-0 overflow-hidden pointer-events-none">
+        <div class="absolute top-1/4 left-1/4 w-64 h-64 rounded-full mix-blend-multiply filter blur-xl opacity-15 float-animation" style="background: #143C96;"></div>
+        <div class="absolute top-3/4 right-1/4 w-64 h-64 rounded-full mix-blend-multiply filter blur-xl opacity-10 float-animation" style="animation-delay: 2s; background: #FF6414;"></div>
+        <div class="absolute top-1/2 left-1/2 w-64 h-64 rounded-full mix-blend-multiply filter blur-xl opacity-12 float-animation" style="animation-delay: 4s; background: #F9B212;"></div>
+    </div>
+
+    <!-- Header -->
+    <header class="relative z-10 glass-light backdrop-blur-sm">
+        <div class="container mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <div class="w-10 h-10 bg-white rounded-lg flex items-center justify-center">
+                        <i class="fas fa-microphone-alt text-xl" style="color: #143C96;"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-white">데이터스트림즈 STT</h1>
+                        <p class="text-white/70 text-sm">AI Meeting Transcriber</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center space-x-4">
+                    <div id="statusIndicator" class="flex items-center space-x-2 glass-light px-3 py-2 rounded-lg">
+                        <div class="relative">
+                            <div class="w-3 h-3 bg-green-400 rounded-full"></div>
+                            <div class="absolute inset-0 w-3 h-3 bg-green-400 rounded-full pulse-ring"></div>
+                        </div>
+                        <span class="text-white text-sm font-medium">시스템 정상</span>
+                    </div>
                 </div>
             </div>
         </div>
     </header>
 
-    <main class="container mx-auto py-6 px-4 flex flex-col lg:flex-row gap-6">
-        <!-- 왼쪽 패널 - 업로드 및 설정 -->
-        <div class="w-full lg:w-1/3 space-y-6">
-            <!-- 파일 업로드 -->
-            <div class="bg-white p-6 rounded-lg shadow-md">
-                <h2 class="text-lg font-semibold mb-4">음성 파일 업로드</h2>
+    <!-- Main Content -->
+    <main class="relative z-10 container mx-auto px-6 py-8">
+        <div class="grid lg:grid-cols-2 gap-8">
+            
+            <!-- Left Panel - Upload -->
+            <div class="space-y-6">
+                <!-- Upload Card -->
+                <div class="glass-light rounded-3xl p-8 upload-area">
+                    <div class="flex items-center space-x-3 mb-6">
+                        <div class="w-12 h-12 rounded-2xl flex items-center justify-center" style="background: linear-gradient(135deg, #143C96, #FF6414);">
+                            <i class="fas fa-upload text-white text-xl"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-2xl font-bold text-white">음성 파일 업로드</h2>
+                            <p class="text-white/70">AI가 자동으로 분석해드립니다</p>
+                        </div>
+                    </div>
+                    
+                    <form id="audioForm" class="space-y-6">
+                        <!-- Meeting Info -->
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-white font-medium mb-2">
+                                    <i class="fas fa-calendar-alt mr-2"></i>회의 제목
+                                </label>
+                                <input type="text" id="meetingTitle" 
+                                       class="w-full p-4 bg-white/20 border border-white/30 rounded-xl text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50 backdrop-blur-sm"
+                                       placeholder="예: 주간 회의, 프로젝트 리뷰">
+                            </div>
+                            
+                            <div>
+                                <label class="block text-white font-medium mb-2">
+                                    <i class="fas fa-users mr-2"></i>참여자 (쉼표로 구분)
+                                </label>
+                                <input type="text" id="participants" 
+                                       class="w-full p-4 bg-white/20 border border-white/30 rounded-xl text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-white/50 backdrop-blur-sm"
+                                       placeholder="김철수, 이영희, 박민수">
+                            </div>
+                        </div>
+                        
+                        <!-- File Upload -->
+                        <div class="relative">
+                            <label class="block text-white font-medium mb-4">
+                                <i class="fas fa-microphone mr-2"></i>오디오 파일
+                            </label>
+                            <div id="uploadArea" class="relative border-2 border-dashed border-white/30 rounded-2xl p-8 text-center hover:border-white/50 transition-all duration-300 bg-white/10">
+                                <input type="file" id="audioFile" accept="audio/*,.wav,.mp3,.m4a,.flac" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+                                <div class="space-y-2 pointer-events-none">
+                                    <i class="fas fa-cloud-upload-alt text-4xl text-white/70"></i>
+                                    <p id="uploadText" class="text-white text-lg font-medium">파일을 선택하거나 여기로 드래그하세요</p>
+                                    <p class="text-white/60 text-sm">WAV, MP3, M4A, FLAC 지원 (최대 500MB)</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Submit Button -->
+                        <button type="submit" id="uploadBtn"
+                                class="w-full text-white py-4 px-6 rounded-xl font-semibold text-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 flex items-center justify-center space-x-3 transform hover:scale-105"
+                                style="background: linear-gradient(135deg, #143C96, #FF6414);"
+                            <i id="uploadIcon" class="fas fa-play"></i>
+                            <span id="uploadText">AI 분석 시작</span>
+                            <div id="uploadSpinner" class="hidden animate-spin">
+                                <i class="fas fa-spinner"></i>
+                            </div>
+                        </button>
+                    </form>
+                </div>
                 
-                <form id="audioForm" class="space-y-4">
-                    <!-- 회의 정보 -->
-                    <div>
-                        <label class="block text-sm font-medium mb-2">회의 제목</label>
-                        <input type="text" id="meetingTitle" 
-                               class="w-full p-2 border rounded-md focus:ring-2 focus:ring-blue-500"
-                               placeholder="회의 제목을 입력하세요">
+                <!-- Real-time Recording Card -->
+                <div class="glass-light rounded-3xl p-8 mt-6 upload-area relative overflow-hidden">
+                    <div class="flex items-center space-x-3 mb-6 relative z-10">
+                        <div class="w-12 h-12 rounded-2xl flex items-center justify-center" style="background: linear-gradient(135deg, #10B981, #059669);">
+                            <i class="fas fa-microphone text-white text-xl"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-2xl font-bold text-white">실시간 회의 기록</h2>
+                            <p class="text-white/70">마이크로 실시간 받아쓰기</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4 relative z-10">
+                        <button id="recordBtn"
+                                class="w-full text-white py-4 px-6 rounded-xl font-semibold text-lg transition-all duration-300 flex items-center justify-center space-x-3 transform hover:scale-105"
+                                style="background: linear-gradient(135deg, #10B981, #059669);">
+                            <i id="recordIcon" class="fas fa-microphone"></i>
+                            <span id="recordText">녹음 시작</span>
+                            <div id="recordingIndicator" class="hidden flex space-x-1">
+                                <div class="w-2 h-2 bg-white rounded-full animate-bounce"></div>
+                                <div class="w-2 h-2 bg-white rounded-full animate-bounce" style="animation-delay: 0.1s"></div>
+                                <div class="w-2 h-2 bg-white rounded-full animate-bounce" style="animation-delay: 0.2s"></div>
+                            </div>
+                        </button>
                     </div>
                     
-                    <!-- 참여자 -->
-                    <div>
-                        <label class="block text-sm font-medium mb-2">참여자 (쉼표로 구분)</label>
-                        <input type="text" id="participants" 
-                               class="w-full p-2 border rounded-md focus:ring-2 focus:ring-blue-500"
-                               placeholder="김철수, 이영희, 박민수">
+                    <!-- Recording Visualizer Background -->
+                    <div id="visualizer" class="absolute inset-0 opacity-20 pointer-events-none hidden">
+                         <!-- CSS animation will be added by script -->
                     </div>
-                    
-                    <!-- 파일 선택 -->
-                    <div>
-                        <label class="block text-sm font-medium mb-2">오디오 파일</label>
-                        <input type="file" id="audioFile" accept="audio/*" 
-                               class="w-full p-2 border rounded-md focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <!-- System Status -->
+                <div class="glass-light rounded-2xl p-6">
+                    <h3 class="text-white font-semibold mb-4 flex items-center">
+                        <i class="fas fa-cogs mr-2"></i>시스템 상태
+                    </h3>
+                    <div class="space-y-3 text-sm">
+                        <div class="flex items-center justify-between">
+                            <span class="text-white/80">Whisper 모델</span>
+                            <span id="whisperStatus" class="text-green-400 font-medium">로딩 중...</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-white/80">화자 분리</span>
+                            <span class="text-green-400 font-medium">AI 기반 분석</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-white/80">지원 형식</span>
+                            <span class="font-medium" style="color: #FF6414;">WAV, MP3, M4A, FLAC</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-white/80">최대 길이</span>
+                            <span class="font-medium" style="color: #F9B212;">150분 회의</span>
+                        </div>
                     </div>
-                    
-                    <!-- 업로드 버튼 -->
-                    <button type="submit" id="uploadBtn"
-                            class="w-full bg-blue-600 text-white py-3 px-4 rounded-md hover:bg-blue-700 
-                                   disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center">
-                        <span id="uploadText">분석 시작</span>
-                        <svg id="uploadSpinner" class="hidden animate-spin ml-2 h-5 w-5" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                        </svg>
-                    </button>
-                </form>
+                </div>
             </div>
             
-            <!-- 시스템 정보 -->
-            <div class="bg-blue-50 p-4 rounded-lg">
-                <h3 class="font-medium mb-2">시스템 정보</h3>
-                <div class="text-sm text-gray-700 space-y-1">
-                    <p id="whisperStatus">• Whisper: 로딩 중...</p>
-                    <p>• 화자 분리: 에너지 기반 분석</p>
-                    <p>• 지원 포맷: WAV, MP3, M4A, FLAC</p>
-                    <p>• 최대 파일 크기: 200MB (최대 150분 회의)</p>
+            <!-- Right Panel - Processing & Results -->
+            <div class="space-y-6">
+                
+                <!-- Processing Steps -->
+                <div id="processingContainer" class="hidden glass-light rounded-3xl p-8">
+                    <div class="flex items-center space-x-3 mb-8">
+                        <div class="w-12 h-12 rounded-2xl flex items-center justify-center" style="background: linear-gradient(135deg, #F9B212, #FF7F00);">
+                            <i class="fas fa-cogs text-white text-xl animate-spin"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-2xl font-bold text-white">AI 분석 진행 중</h2>
+                            <p class="text-white/70">단계별로 처리하고 있습니다</p>
+                        </div>
+                    </div>
+                    
+                    <!-- Progress Bar -->
+                    <div class="mb-8">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-white font-medium">전체 진행률</span>
+                            <span id="overallProgress" class="text-white font-bold">0%</span>
+                        </div>
+                        <div class="w-full bg-white/20 rounded-full h-3">
+                            <div id="progressBar" class="h-3 rounded-full progress-bar" style="width: 0%; background: linear-gradient(135deg, #143C96, #FF6414);"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- Live Log Container -->
+                    <div class="w-full max-w-lg mx-auto bg-black/30 rounded-lg p-3 text-left mb-6">
+                        <div class="flex items-center space-x-2 mb-2 border-b border-white/10 pb-1">
+                            <i class="fas fa-terminal text-xs text-green-400"></i>
+                            <span class="text-xs text-white/80 font-mono">실시간 분석 로그</span>
+                        </div>
+                        <div id="processingLog" class="h-32 overflow-y-auto custom-scrollbar font-mono text-xs text-white/70 space-y-1">
+                            <p class="italic opacity-50">분석이 시작되면 여기에 로그가 표시됩니다...</p>
+                        </div>
+                    </div>
+
+                    <!-- Processing Steps -->
+                    <div class="space-y-4">
+                        <div id="step1" class="processing-step flex items-center p-4 rounded-xl border border-white/20">
+                            <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mr-4">
+                                <i class="fas fa-upload text-white"></i>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="font-semibold text-white">파일 업로드 및 검증</h3>
+                                <p class="text-white/60 text-sm">파일 형식 확인 및 전처리</p>
+                            </div>
+                            <div class="w-6 h-6">
+                                <i id="step1Icon" class="fas fa-clock text-white/40"></i>
+                            </div>
+                        </div>
+                        
+                        <div id="step2" class="processing-step flex items-center p-4 rounded-xl border border-white/20">
+                            <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mr-4">
+                                <i class="fas fa-brain text-white"></i>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="font-semibold text-white">Whisper AI 음성 인식</h3>
+                                <p class="text-white/60 text-sm">대용량 언어 모델로 텍스트 변환</p>
+                            </div>
+                            <div class="w-6 h-6">
+                                <i id="step2Icon" class="fas fa-clock text-white/40"></i>
+                            </div>
+                        </div>
+                        
+                        <div id="step3" class="processing-step flex items-center p-4 rounded-xl border border-white/20">
+                            <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mr-4">
+                                <i class="fas fa-users text-white"></i>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="font-semibold text-white">화자 분리 분석</h3>
+                                <p class="text-white/60 text-sm">AI 기반 발화자 구분 및 분할</p>
+                            </div>
+                            <div class="w-6 h-6">
+                                <i id="step3Icon" class="fas fa-clock text-white/40"></i>
+                            </div>
+                        </div>
+                        
+                        <div id="step4" class="processing-step flex items-center p-4 rounded-xl border border-white/20">
+                            <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center mr-4">
+                                <i class="fas fa-file-alt text-white"></i>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="font-semibold text-white">결과 생성 및 저장</h3>
+                                <p class="text-white/60 text-sm">구조화된 TXT 파일 생성</p>
+                            </div>
+                            <div class="w-6 h-6">
+                                <i id="step4Icon" class="fas fa-clock text-white/40"></i>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Current Status -->
+                    <div class="mt-6 p-4 bg-white/10 rounded-xl">
+                        <div class="flex items-center space-x-2">
+                            <i class="fas fa-info-circle" style="color: #143C96;"></i>
+                            <span id="currentStatus" class="text-white font-medium">준비 중...</span>
+                        </div>
+                    </div>
                 </div>
-            </div>
-        </div>
-        
-        <!-- 오른쪽 패널 - 결과 -->
-        <div class="w-full lg:w-2/3">
-            <!-- 처리 상태 -->
-            <div id="processingStatus" class="hidden bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6">
-                <div class="flex items-center">
-                    <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-yellow-600 mr-3"></div>
-                    <p class="text-yellow-800">오디오 파일을 분석하고 있습니다...</p>
+
+                <!-- Real-time Transcript Area -->
+                <div id="realtimeContainer" class="hidden glass-light rounded-3xl p-8">
+                     <div class="flex items-center space-x-3 mb-4">
+                        <div class="w-10 h-10 rounded-full bg-green-500 flex items-center justify-center">
+                            <i class="fas fa-comment-dots text-white"></i>
+                        </div>
+                        <h2 class="text-xl font-bold text-white">실시간 자막</h2>
+                     </div>
+                     <div id="liveTranscript" class="bg-white/90 rounded-xl p-6 h-64 overflow-y-auto text-gray-800 text-lg leading-relaxed shadow-inner">
+                        <p class="text-gray-400 italic">녹음을 시작하면 내용이 여기에 표시됩니다...</p>
+                     </div>
                 </div>
-            </div>
             
             <!-- 결과 섹션 -->
             <div id="resultsSection" class="hidden space-y-6">
                 <!-- 기본 정보 -->
                 <div class="bg-white p-6 rounded-lg shadow-md">
-                    <h3 class="text-lg font-semibold mb-4">회의 정보</h3>
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-lg font-semibold">회의 정보</h3>
+                        <div id="downloadContainer"></div>
+                    </div>
                     <div class="grid grid-cols-2 gap-4 text-sm">
                         <div>
                             <span class="text-gray-600">제목:</span>
@@ -169,12 +435,81 @@
         // DOM 요소
         const audioForm = document.getElementById('audioForm');
         const uploadBtn = document.getElementById('uploadBtn');
-        const uploadText = document.getElementById('uploadText');
+        const uploadBtnText = document.getElementById('uploadText');
         const uploadSpinner = document.getElementById('uploadSpinner');
         const processingStatus = document.getElementById('processingStatus');
         const resultsSection = document.getElementById('resultsSection');
         const errorSection = document.getElementById('errorSection');
         const whisperStatus = document.getElementById('whisperStatus');
+        const audioFileInput = document.getElementById('audioFile');
+        const uploadArea = document.getElementById('uploadArea');
+        const uploadTextDisplay = document.getElementById('uploadText');
+        
+        // WebSocket for real-time progress
+        let progressSocket = null;
+
+        // WebSocket 연결 설정
+        function connectProgressSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws/progress`;
+            
+            progressSocket = new WebSocket(wsUrl);
+            
+            progressSocket.onopen = function() {
+                console.log('Progress WebSocket connected');
+            };
+            
+            progressSocket.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                if (data.type === 'progress') {
+                    updateProgressFromWebSocket(data.message, data.progress);
+                }
+            };
+            
+            progressSocket.onclose = function() {
+                console.log('Progress WebSocket disconnected');
+                // Reconnect after 3 seconds
+                setTimeout(connectProgressSocket, 3000);
+            };
+            
+            progressSocket.onerror = function(error) {
+                console.error('Progress WebSocket error:', error);
+            };
+        }
+        
+        // WebSocket에서 받은 진행상황 업데이트
+        function updateProgressFromWebSocket(message, progress) {
+            // Special signal for text update
+            if (progress === -1) {
+                const logContainer = document.getElementById('processingLog');
+                if (logContainer) {
+                    const p = document.createElement('p');
+                    p.className = 'text-xs text-white/70 mb-1 font-mono break-all';
+                    p.textContent = message;
+                    logContainer.appendChild(p);
+                    logContainer.scrollTop = logContainer.scrollHeight;
+                }
+                return;
+            }
+            
+            updateProgress(progress, message);
+            
+            // 단계별 업데이트
+            if (progress <= 25) {
+                updateProcessingStep(1, 'active');
+            } else if (progress <= 50) {
+                updateProcessingStep(1, 'completed');
+                updateProcessingStep(2, 'active');
+            } else if (progress <= 80) {
+                updateProcessingStep(2, 'completed');
+                updateProcessingStep(3, 'active');
+            } else if (progress <= 95) {
+                updateProcessingStep(3, 'completed');
+                updateProcessingStep(4, 'active');
+            } else {
+                updateProcessingStep(4, 'completed');
+            }
+        }
 
         // 시스템 상태 확인
         async function checkSystemStatus() {
@@ -182,17 +517,81 @@
                 const response = await fetch('/health');
                 const status = await response.json();
                 
-                if (status.whisper_available) {
-                    whisperStatus.textContent = '• Whisper: 사용 가능';
-                    whisperStatus.className = 'text-green-600';
+                const whisperAvailable = status.services?.audio_service?.whisper_available;
+                
+                if (whisperAvailable) {
+                    whisperStatus.textContent = 'Large 모델 준비됨';
+                    whisperStatus.className = 'text-green-400 font-medium';
                 } else {
-                    whisperStatus.textContent = '• Whisper: 시뮬레이션 모드';
-                    whisperStatus.className = 'text-yellow-600';
+                    whisperStatus.textContent = '로딩 중...';
+                    whisperStatus.className = 'text-yellow-400 font-medium';
                 }
             } catch (error) {
-                whisperStatus.textContent = '• Whisper: 상태 확인 실패';
-                whisperStatus.className = 'text-red-600';
+                whisperStatus.textContent = '상태 확인 실패';
+                whisperStatus.className = 'text-red-400 font-medium';
             }
+        }
+
+        // 처리 단계 업데이트 함수
+        function updateProcessingStep(stepNum, status) {
+            const step = document.getElementById(`step${stepNum}`);
+            const icon = document.getElementById(`step${stepNum}Icon`);
+            
+            if (!step || !icon) {
+                console.warn(`Step ${stepNum} elements not found`);
+                return;
+            }
+            
+            step.classList.remove('active', 'completed');
+            
+            if (status === 'active') {
+                step.classList.add('active');
+                icon.className = 'fas fa-spinner animate-spin text-white';
+            } else if (status === 'completed') {
+                step.classList.add('completed');
+                icon.className = 'fas fa-check text-white';
+            } else {
+                icon.className = 'fas fa-clock text-white/40';
+            }
+        }
+
+        // 진행률 업데이트
+        function updateProgress(percentage, status) {
+            const progressBar = document.getElementById('progressBar');
+            const overallProgress = document.getElementById('overallProgress');
+            const currentStatus = document.getElementById('currentStatus');
+            
+            if (progressBar) {
+                progressBar.style.width = percentage + '%';
+            }
+            if (overallProgress) {
+                overallProgress.textContent = percentage + '%';
+            }
+            if (currentStatus) {
+                currentStatus.textContent = status;
+            }
+        }
+
+        // 처리 시작 UI 설정
+        function startProcessing() {
+            const processingContainer = document.getElementById('processingContainer');
+            const uploadIcon = document.getElementById('uploadIcon');
+            const uploadSpinner = document.getElementById('uploadSpinner');
+            
+            // Null 체크 및 안전한 UI 상태 변경
+            if (processingContainer) {
+                processingContainer.classList.remove('hidden');
+            }
+            if (uploadIcon) {
+                uploadIcon.classList.add('hidden');
+            }
+            if (uploadSpinner) {
+                uploadSpinner.classList.remove('hidden');
+            }
+            
+            // 초기 상태 설정
+            updateProgress(5, '파일을 서버에 업로드 중...');
+            updateProcessingStep(1, 'active');
         }
 
         // 파일 업로드 및 처리
@@ -208,7 +607,8 @@
                 return;
             }
             
-            // UI 상태 변경
+            // 처리 과정 UI 시작
+            startProcessing();
             setUploading(true);
             hideResults();
             hideError();
@@ -216,7 +616,7 @@
             try {
                 const formData = new FormData();
                 formData.append('file', fileInput.files[0]);
-                formData.append('meeting_title', meetingTitle);
+                formData.append('meeting_title', meetingTitle || '회의록');
                 formData.append('participants', participants);
                 
                 const response = await fetch('/api/transcribe', {
@@ -230,85 +630,312 @@
                 }
                 
                 const result = await response.json();
-                displayResults(result);
+                
+                // 최종 완료
+                updateProcessingStep(4, 'completed');
+                updateProgress(100, '분석 완료!');
+                
+                setTimeout(() => {
+                    displayResults(result);
+                    document.getElementById('processingContainer').classList.add('hidden');
+                }, 1500);
                 
             } catch (error) {
                 console.error('Upload error:', error);
                 showError(error.message);
+                document.getElementById('processingContainer').classList.add('hidden');
             } finally {
-                setUploading(false);
+                setTimeout(() => setUploading(false), 2000);
             }
         });
 
         // UI 상태 함수들
         function setUploading(isUploading) {
-            uploadBtn.disabled = isUploading;
+            const uploadBtn = document.getElementById('uploadBtn');
+            const uploadBtnText = document.getElementById('uploadText');
+            const uploadIcon = document.getElementById('uploadIcon');
+            const uploadSpinner = document.getElementById('uploadSpinner');
+            
+            if (uploadBtn) {
+                uploadBtn.disabled = isUploading;
+            }
+            
             if (isUploading) {
-                uploadText.textContent = '처리 중...';
-                uploadSpinner.classList.remove('hidden');
-                processingStatus.classList.remove('hidden');
+                if (uploadBtnText) {
+                    uploadBtnText.textContent = 'AI 분석 중...';
+                }
+                if (uploadIcon) {
+                    uploadIcon.classList.add('hidden');
+                }
+                if (uploadSpinner) {
+                    uploadSpinner.classList.remove('hidden');
+                }
             } else {
-                uploadText.textContent = '분석 시작';
-                uploadSpinner.classList.add('hidden');
-                processingStatus.classList.add('hidden');
+                if (uploadBtnText) {
+                    uploadBtnText.textContent = 'AI 분석 시작';
+                }
+                if (uploadIcon) {
+                    uploadIcon.classList.remove('hidden');
+                }
+                if (uploadSpinner) {
+                    uploadSpinner.classList.add('hidden');
+                }
             }
         }
 
         function displayResults(result) {
             // 기본 정보
-            document.getElementById('resultTitle').textContent = result.meeting_title;
-            document.getElementById('resultDuration').textContent = result.duration;
-            document.getElementById('resultSpeakers').textContent = result.num_speakers;
-            document.getElementById('resultWords').textContent = result.word_count;
+            const resultTitle = document.getElementById('resultTitle');
+            const resultDuration = document.getElementById('resultDuration');
+            const resultSpeakers = document.getElementById('resultSpeakers');
+            const resultWords = document.getElementById('resultWords');
+            
+            if (resultTitle) resultTitle.textContent = result.meeting_title;
+            if (resultDuration) resultDuration.textContent = result.duration;
+            if (resultSpeakers) resultSpeakers.textContent = result.num_speakers;
+            if (resultWords) resultWords.textContent = result.word_count;
+            
+            // Download Button
+            const downloadContainer = document.getElementById('downloadContainer');
+            if (downloadContainer) {
+                 if (result.output_file) {
+                      const filename = result.output_file.split(/[/\\]/).pop();
+                      downloadContainer.innerHTML = `
+                          <a href="/api/download/${filename}" target="_blank" class="inline-flex items-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg transition-colors">
+                              <i class="fas fa-download mr-2"></i> TXT 다운로드
+                          </a>
+                      `;
+                 } else {
+                      downloadContainer.innerHTML = '';
+                 }
+            }
             
             // 화자 정보
             const speakersContainer = document.getElementById('speakersContainer');
-            speakersContainer.innerHTML = '';
-            
-            result.speakers.forEach((speaker, index) => {
-                const speakerDiv = document.createElement('div');
-                speakerDiv.className = 'border rounded-lg p-3';
-                speakerDiv.innerHTML = `
-                    <div class="flex justify-between items-center mb-2">
-                        <span class="font-medium">${speaker.name}</span>
-                        <span class="text-sm text-gray-600">${speaker.percentage}%</span>
-                    </div>
-                    <div class="w-full bg-gray-200 rounded-full h-2">
-                        <div class="speaker-bar bg-blue-600 h-2 rounded-full" 
-                             style="width: ${speaker.percentage}%"></div>
-                    </div>
-                    <div class="text-xs text-gray-500 mt-1">
-                        발언 시간: ${speaker.duration}
-                    </div>
-                `;
-                speakersContainer.appendChild(speakerDiv);
-            });
+            if (speakersContainer) {
+                speakersContainer.innerHTML = '';
+                
+                if (result.speakers) {
+                    result.speakers.forEach((speaker, index) => {
+                        const speakerDiv = document.createElement('div');
+                        speakerDiv.className = 'border rounded-lg p-3';
+                        speakerDiv.innerHTML = `
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="font-medium">${speaker.name}</span>
+                                <span class="text-sm text-gray-600">${speaker.percentage}%</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-2">
+                                <div class="speaker-bar bg-blue-600 h-2 rounded-full" 
+                                     style="width: ${speaker.percentage}%"></div>
+                            </div>
+                            <div class="text-xs text-gray-500 mt-1">
+                                발언 시간: ${speaker.duration}
+                            </div>
+                        `;
+                        speakersContainer.appendChild(speakerDiv);
+                    });
+                }
+            }
             
             // 전사 결과
-            document.getElementById('transcriptionText').textContent = result.transcription;
+            const transcriptionText = document.getElementById('transcriptionText');
+            if (transcriptionText) {
+                transcriptionText.textContent = result.transcription;
+            }
             
             // 요약
-            document.getElementById('summaryText').textContent = result.summary;
+            const summaryText = document.getElementById('summaryText');
+            if (summaryText) {
+                summaryText.textContent = result.summary;
+            }
             
             // 결과 섹션 표시
-            resultsSection.classList.remove('hidden');
+            if (resultsSection) {
+                resultsSection.classList.remove('hidden');
+            }
         }
 
         function showError(message) {
-            document.getElementById('errorMessage').textContent = message;
-            errorSection.classList.remove('hidden');
+            const errorMessage = document.getElementById('errorMessage');
+            if (errorMessage) {
+                errorMessage.textContent = message;
+            }
+            if (errorSection) {
+                errorSection.classList.remove('hidden');
+            }
         }
 
         function hideError() {
-            errorSection.classList.add('hidden');
+            if (errorSection) {
+                errorSection.classList.add('hidden');
+            }
         }
 
         function hideResults() {
-            resultsSection.classList.add('hidden');
+            if (resultsSection) {
+                resultsSection.classList.add('hidden');
+            }
         }
 
+        // 파일 드래그 앤 드롭 처리
+        function setupFileUpload() {
+            if (audioFileInput) {
+                audioFileInput.addEventListener('change', function(e) {
+                    const file = e.target.files[0];
+                    if (file && uploadTextDisplay) {
+                        uploadTextDisplay.textContent = `선택된 파일: ${file.name}`;
+                        if (uploadArea) {
+                            uploadArea.style.borderColor = '#3b82f6';
+                        }
+                    }
+                });
+            }
+            
+            if (uploadArea) {
+                uploadArea.addEventListener('dragover', function(e) {
+                    e.preventDefault();
+                    uploadArea.style.borderColor = '#3b82f6';
+                    uploadArea.style.backgroundColor = 'rgba(59, 130, 246, 0.1)';
+                });
+                
+                uploadArea.addEventListener('dragleave', function(e) {
+                    e.preventDefault();
+                    uploadArea.style.borderColor = 'rgba(255, 255, 255, 0.3)';
+                    uploadArea.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+                });
+                
+                uploadArea.addEventListener('drop', function(e) {
+                    e.preventDefault();
+                    uploadArea.style.borderColor = 'rgba(255, 255, 255, 0.3)';
+                    uploadArea.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+                    
+                    const files = e.dataTransfer.files;
+                    if (files.length > 0 && audioFileInput && uploadTextDisplay) {
+                        audioFileInput.files = files;
+                        uploadTextDisplay.textContent = `선택된 파일: ${files[0].name}`;
+                        uploadArea.style.borderColor = '#3b82f6';
+                    }
+                });
+            }
+        }
+        
         // 초기화
         checkSystemStatus();
+        setupFileUpload();
+        // 실시간 녹음 관련 로직
+        const recordBtn = document.getElementById('recordBtn');
+        const recordText = document.getElementById('recordText');
+        const recordIcon = document.getElementById('recordIcon');
+        const recordingIndicator = document.getElementById('recordingIndicator');
+        const realtimeContainer = document.getElementById('realtimeContainer');
+        const liveTranscript = document.getElementById('liveTranscript');
+        
+        let mediaRecorder = null;
+        let audioSocket = null;
+        let isRecording = false;
+
+        async function startRecording() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                
+                // Initialize WebSocket
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                audioSocket = new WebSocket(`${protocol}//${window.location.host}/ws/audio`);
+                
+                audioSocket.onopen = () => {
+                    console.log('Audio WebSocket connected');
+                    startMediaRecorder(stream);
+                };
+                
+                audioSocket.onmessage = (event) => {
+                    const data = JSON.parse(event.data);
+                    if (data.type === 'transcript') {
+                        // Append new text
+                        const p = document.createElement('p');
+                        p.className = 'mb-2 animate-fade-in';
+                        p.textContent = data.text;
+                        liveTranscript.appendChild(p);
+                        liveTranscript.scrollTop = liveTranscript.scrollHeight;
+                        
+                        // Remove placeholder if exists
+                        const placeholder = liveTranscript.querySelector('.italic');
+                        if (placeholder) placeholder.remove();
+                    }
+                };
+                
+                audioSocket.onerror = (error) => {
+                    console.error('Audio WebSocket error:', error);
+                    stopRecording();
+                    alert('서버 연결 중 오류가 발생했습니다.');
+                };
+
+            } catch (err) {
+                console.error('Microphone access error:', err);
+                alert('마이크 권한이 필요합니다.');
+            }
+        }
+
+        function startMediaRecorder(stream) {
+            // Prefer webm/opus for efficiency
+            const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') 
+                           ? 'audio/webm;codecs=opus' : 'audio/webm';
+                           
+            mediaRecorder = new MediaRecorder(stream, { mimeType });
+            
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data.size > 0 && audioSocket && audioSocket.readyState === WebSocket.OPEN) {
+                    audioSocket.send(event.data);
+                }
+            };
+            
+            // Send chunks every 1 second
+            mediaRecorder.start(1000);
+            isRecording = true;
+            updateRecordingUI(true);
+            
+            // Show transcript container
+            if (realtimeContainer) realtimeContainer.classList.remove('hidden');
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                mediaRecorder.stream.getTracks().forEach(track => track.stop());
+            }
+            
+            if (audioSocket) {
+                audioSocket.close();
+            }
+            
+            isRecording = false;
+            updateRecordingUI(false);
+        }
+
+        function updateRecordingUI(recording) {
+            if (recording) {
+                recordText.textContent = '녹음 중지';
+                recordIcon.className = 'fas fa-stop';
+                recordBtn.style.background = 'linear-gradient(135deg, #EF4444, #DC2626)'; // Red
+                if (recordingIndicator) recordingIndicator.classList.remove('hidden');
+            } else {
+                recordText.textContent = '녹음 시작';
+                recordIcon.className = 'fas fa-microphone';
+                recordBtn.style.background = 'linear-gradient(135deg, #10B981, #059669)'; // Green
+                if (recordingIndicator) recordingIndicator.classList.add('hidden');
+            }
+        }
+
+        if (recordBtn) {
+            recordBtn.addEventListener('click', () => {
+                if (!isRecording) {
+                    startRecording();
+                } else {
+                    stopRecording();
+                }
+            });
+        }
+
+        connectProgressSocket();
     </script>
 </body>
 </html>

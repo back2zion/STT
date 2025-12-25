@@ -2,6 +2,7 @@
 
 import logging
 from typing import Optional, Dict, Any, List
+import sys
 from pathlib import Path
 
 try:
@@ -31,13 +32,33 @@ class WhisperModel:
             logger.error(f"Failed to load Whisper model: {e}")
             self.model = None
     
-    def transcribe(self, audio_path: str, language: str = "ko", **kwargs) -> Optional[Dict[str, Any]]:
+    
+    class CaptureIO:
+        """Context manager to capture stdout/stderr"""
+        def __init__(self, callback=None):
+            self.callback = callback
+            
+        def write(self, data):
+            import sys
+            if data and not data.isspace():
+                if self.callback:
+                    self.callback(data)
+            # Find the original stdout to write to console as well
+            sys.__stdout__.write(data)
+            
+        def flush(self):
+            import sys
+            sys.__stdout__.flush()
+            
+    def transcribe(self, audio_path: str, language: str = "ko", progress_callback=None, text_callback=None, **kwargs) -> Optional[Dict[str, Any]]:
         """
-        Transcribe audio file with input validation
+        Transcribe audio file with input validation and progress reporting
         
         Args:
             audio_path: Path to audio file
             language: Language code
+            progress_callback: Function to call with progress updates (percentage)
+            text_callback: Function to call with transcribed segments
             **kwargs: Additional whisper parameters
             
         Returns:
@@ -52,16 +73,56 @@ class WhisperModel:
             raise FileNotFoundError(f"Audio file not found: {audio_path}")
         
         try:
-            # Safe transcription with timeout
-            result = self.model.transcribe(
-                str(audio_file),
-                language=language,
-                fp16=False,  # Disable for stability
-                **kwargs
-            )
+            if progress_callback:
+                progress_callback("Whisper 모델이 오디오를 로딩하고 있습니다...", 10)
+            
+            # Get audio duration for progress estimation
+            try:
+                import librosa
+                duration = librosa.get_duration(path=str(audio_file))
+                logger.info(f"Audio duration: {duration:.1f} seconds")
+            except:
+                duration = 60  # Default fallback
+            
+            if progress_callback:
+                progress_callback(f"오디오 파일 로딩 완료 ({duration:.1f}초). Whisper 분석을 시작합니다...", 25)
+            
+            # Use stdout capture to get real-time segments
+            import sys
+            
+            original_stdout = sys.stdout
+            
+            def stdout_callback(text):
+                if text_callback:
+                    # Filter raw timestamps mostly: [00:00.000 --> 00:00.000] Text
+                    # Just pass it through, frontend can format or log it
+                    text_callback(text)
+            
+            # capture = self.CaptureIO(stdout_callback)
+            
+            try:
+                # sys.stdout = capture
+                
+                # Safe transcription with timeout
+                result = self.model.transcribe(
+                    str(audio_file),
+                    language=language,
+                    fp16=False,  # Disable for stability
+                    verbose=True,  # Enable verbose for stdout capture
+                    **kwargs
+                )
+            finally:
+                pass 
+                # sys.stdout = original_stdout
+            
+            if progress_callback:
+                progress_callback("Whisper 분석이 완료되었습니다!", 75)
+            
             return result
         except Exception as e:
             logger.error(f"Transcription failed: {e}")
+            if progress_callback:
+                progress_callback(f"Whisper 처리 중 오류 발생: {str(e)}", 0)
             return None
     
     def is_available(self) -> bool:

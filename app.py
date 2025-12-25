@@ -6,8 +6,10 @@ Secure, modular FastAPI application with speaker diarization
 import logging
 import uvicorn
 import os
+import asyncio
 from datetime import datetime
 from pathlib import Path
+from typing import List
 from fastapi import FastAPI, Request, File, UploadFile, Form, WebSocket, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -134,6 +136,34 @@ async def get_index(request: Request):
             status_code=500
         )
 
+# Global WebSocket connections for progress updates
+active_connections = []
+
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: List[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.append(websocket)
+
+    def disconnect(self, websocket: WebSocket):
+        self.active_connections.remove(websocket)
+
+    async def send_progress(self, message: str, progress: int):
+        for connection in self.active_connections:
+            try:
+                await connection.send_json({
+                    "type": "progress",
+                    "message": message,
+                    "progress": progress
+                })
+            except:
+                # Remove dead connections
+                self.active_connections.remove(connection)
+
+manager = ConnectionManager()
+
 # Audio transcription API with speaker diarization
 @app.post("/api/transcribe")
 async def transcribe_audio(
@@ -160,12 +190,37 @@ async def transcribe_audio(
         if not file_content:
             raise HTTPException(status_code=400, detail="Empty file uploaded")
         
-        # Process audio directly with Whisper
-        audio_result = audio_service.process_audio(
+        # Get event loop
+        loop = asyncio.get_running_loop()
+        
+        # Thread-safe progress callback
+        def progress_callback(message: str, progress: int):
+            # Schedule the async task in the event loop from the thread
+            asyncio.run_coroutine_threadsafe(
+                manager.send_progress(message, progress), 
+                loop
+            )
+        
+        # Thread-safe text callback for progressive transcription
+        def text_callback(text: str):
+            asyncio.run_coroutine_threadsafe(
+                manager.send_progress(text, -1), # Use special progress value for text updates
+                loop
+            )
+        
+        # Process audio in a separate thread to avoid blocking the event loop
+        # Use functools.partial to pass keyword arguments
+        import functools
+        process_func = functools.partial(
+            audio_service.process_audio,
             file_content=file_content,
             filename=file.filename or "audio.wav",
-            participants=participants
+            participants=participants,
+            progress_callback=progress_callback,
+            text_callback=text_callback
         )
+        
+        audio_result = await loop.run_in_executor(None, process_func)
         
         if not audio_result.get("success", False):
             error_msg = audio_result.get("error", "Unknown audio processing error")
@@ -277,49 +332,89 @@ async def search_knowledge_base(
         logger.error(f"Knowledge base search error: {e}")
         raise HTTPException(status_code=500, detail="검색 중 오류가 발생했습니다.")
 
+# WebSocket endpoint for progress updates
+@app.websocket("/ws/progress")
+async def websocket_progress(websocket: WebSocket):
+    """WebSocket endpoint for real-time progress updates"""
+    await manager.connect(websocket)
+    logger.info("Progress WebSocket connection established")
+    
+    try:
+        while True:
+            # Keep connection alive
+            await websocket.receive_text()
+            
+    except Exception as e:
+        logger.error(f"Progress WebSocket error: {e}")
+    finally:
+        manager.disconnect(websocket)
+        logger.info("Progress WebSocket connection closed")
+
 # WebSocket endpoint for real-time audio streaming
 @app.websocket("/ws/audio")
 async def websocket_endpoint(websocket: WebSocket):
-    """WebSocket endpoint for real-time audio processing"""
+    """
+    WebSocket endpoint for real-time audio processing
+    Receives audio blobs, buffers them, and transcribes periodically
+    """
     await websocket.accept()
-    logger.info("WebSocket connection established")
+    logger.info("Audio WebSocket connection established")
+    
+    # Get event loop for thread execution
+    loop = asyncio.get_running_loop()
     
     try:
-        audio_chunks = []
+        buffer = bytearray()
+        # Process every ~3 seconds of audio (assuming approx 32kbps mono opus/webm)
+        # Threshold is size-based for simplicity: 3 sec * 32000 bits / 8 = ~12KB
+        # But webm headers + overhead make it larger. Let's try 50KB chunks or time-based.
+        # Simple size threshold:
+        BUFFER_THRESHOLD = 50 * 1024  # 50KB
         
         while True:
-            try:
-                # Receive audio data
-                data = await websocket.receive_bytes()
-                
-                # Check for end signal
-                if len(data) == 0:
-                    break
-                
-                # Accumulate audio chunks
-                audio_chunks.append(data)
-                
-                # Process chunks when enough data is received
-                if len(audio_chunks) > 10:  # Process every ~1 second worth of data
-                    # Here you would implement real-time processing
-                    # For now, just acknowledge receipt
-                    await websocket.send_json({
-                        "type": "chunk_received",
-                        "chunks": len(audio_chunks)
-                    })
-                    
-            except Exception as e:
-                logger.error(f"WebSocket data processing error: {e}")
-                await websocket.send_json({
-                    "type": "error",
-                    "message": "오디오 처리 중 오류가 발생했습니다."
-                })
+            # Receive audio data
+            data = await websocket.receive_bytes()
+            
+            # Check for end signal (empty bytes)
+            if len(data) == 0:
                 break
+            
+            # Accumulate audio chunks
+            buffer.extend(data)
+            
+            # Process if buffer is large enough
+            if len(buffer) >= BUFFER_THRESHOLD:
+                # Create a copy of buffer to process
+                chunk_to_process = bytes(buffer)
+                buffer.clear() # Reset buffer
+                
+                # Transcribe in separate thread
+                import functools
+                process_func = functools.partial(
+                    audio_service.transcribe_stream,
+                    audio_bytes=chunk_to_process
+                )
+                
+                # Run blocking transcription in thread pool
+                transcription = await loop.run_in_executor(None, process_func)
+                
+                if transcription:
+                    await websocket.send_json({
+                        "type": "transcript",
+                        "text": transcription
+                    })
                 
     except Exception as e:
         logger.error(f"WebSocket error: {e}")
+        try:
+            await websocket.send_json({
+                "type": "error",
+                "message": "실시간 처리가 중단되었습니다."
+            })
+        except:
+            pass
     finally:
-        logger.info("WebSocket connection closed")
+        logger.info("Audio WebSocket connection closed")
 
 # Error handlers
 @app.exception_handler(404)

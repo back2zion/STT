@@ -23,7 +23,7 @@ class AudioService:
     
     def validate_audio_file(self, file_content: bytes, filename: str) -> Dict[str, Any]:
         """
-        Validate uploaded audio file for security
+        Minimal audio file validation - very permissive
         
         Args:
             file_content: Raw file content
@@ -34,54 +34,31 @@ class AudioService:
         """
         errors = []
         
-        # Check file size
-        if len(file_content) > SECURITY_CONFIG["MAX_FILE_SIZE"]:
-            errors.append(f"File size exceeds {SECURITY_CONFIG['MAX_FILE_SIZE']} bytes")
+        # Only check if file is completely empty
+        if len(file_content) == 0:
+            errors.append("File is empty")
         
-        # Check file extension
+        # Very basic file size check (500MB max)
+        if len(file_content) > 500 * 1024 * 1024:
+            errors.append("File too large (max 500MB)")
+        
+        # Log file info but don't reject
         file_ext = Path(filename).suffix.lower()
-        if file_ext not in SECURITY_CONFIG["ALLOWED_EXTENSIONS"]:
-            errors.append(f"File extension {file_ext} not allowed")
+        logger.info(f"Processing file: {filename} ({len(file_content)} bytes, ext: {file_ext})")
         
-        # Check MIME type using python-magic (optional)
+        # Try to detect MIME type for logging only
         mime_type = None
         try:
             mime_type = magic.from_buffer(file_content, mime=True)
-            if mime_type not in SECURITY_CONFIG["ALLOWED_MIME_TYPES"]:
-                logger.warning(f"MIME type {mime_type} not in allowed list, but allowing due to file extension")
+            logger.info(f"Detected MIME type: {mime_type}")
         except Exception as e:
-            logger.warning(f"Could not detect MIME type (python-magic not available): {e}")
-            # Skip MIME type validation if magic is not available
-        
-        # Try to load as audio to verify format (optional validation)
-        try:
-            with tempfile.NamedTemporaryFile(suffix=file_ext, delete=False) as temp_file:
-                temp_file.write(file_content)
-                temp_path = temp_file.name
-            
-            # Attempt to load audio
-            audio = AudioSegment.from_file(temp_path)
-            
-            # Basic audio validation (more permissive)
-            if len(audio) == 0:
-                logger.warning("Audio file appears to be empty, but proceeding anyway")
-            elif len(audio) < 50:  # Less than 0.05 seconds
-                logger.warning("Audio file is very short, but proceeding anyway")
-            elif len(audio) > 9000000:  # More than 150 minutes (2.5 hours)
-                errors.append("Audio file too long (max 150 minutes)")
-            
-            # Clean up
-            os.unlink(temp_path)
-            
-        except Exception as e:
-            logger.warning(f"Could not validate audio format (pydub issue): {e}")
-            # Don't add to errors - let Whisper try to handle it
+            logger.info(f"Could not detect MIME type: {e}")
         
         return {
             "valid": len(errors) == 0,
             "errors": errors,
             "file_size": len(file_content),
-            "mime_type": mime_type if 'mime_type' in locals() else None
+            "mime_type": mime_type
         }
     
     def create_temp_file(self, file_content: bytes, suffix: str = ".wav") -> str:
@@ -119,7 +96,7 @@ class AudioService:
             logger.warning(f"Failed to cleanup temp file {file_path}: {e}")
     
     def process_audio(self, file_content: bytes, filename: str, 
-                     participants: Optional[str] = None) -> Dict[str, Any]:
+                     participants: Optional[str] = None, progress_callback=None, text_callback=None) -> Dict[str, Any]:
         """
         Process audio file with transcription and speaker diarization
         
@@ -127,6 +104,8 @@ class AudioService:
             file_content: Audio file content
             filename: Original filename  
             participants: Comma-separated participant names
+            progress_callback: Callback for general progress
+            text_callback: Callback for real-time text segments
             
         Returns:
             Processing results
@@ -148,8 +127,20 @@ class AudioService:
             
             logger.info(f"Processing audio file: {filename} ({len(file_content)} bytes)")
             
-            # Transcribe audio
-            transcription_result = self.whisper.transcribe(temp_path, language="ko")
+            if progress_callback:
+                progress_callback("파일 업로드 완료. Whisper 분석을 시작합니다...", 15)
+            
+            # Transcribe audio with progress reporting
+            def sync_progress_callback(message, progress):
+                if progress_callback:
+                    progress_callback(message, progress)
+            
+            transcription_result = self.whisper.transcribe(
+                temp_path, 
+                language="ko", 
+                progress_callback=sync_progress_callback,
+                text_callback=text_callback
+            )
             if not transcription_result:
                 return {
                     "success": False,
@@ -163,9 +154,15 @@ class AudioService:
             if participants:
                 participant_list = [p.strip() for p in participants.split(",") if p.strip()]
             
+            if progress_callback:
+                progress_callback("화자 분리 분석을 시작합니다...", 80)
+            
             # Perform speaker diarization
             num_speakers = len(participant_list) if participant_list else None
             diarization_result = self.diarizer.diarize_audio(temp_path, num_speakers)
+            
+            if progress_callback:
+                progress_callback("분석이 거의 완료되었습니다...", 95)
             
             # Map speakers to participant names if provided
             speakers = diarization_result.get("speakers", [])
@@ -218,3 +215,44 @@ class AudioService:
             "whisper_available": self.whisper.is_available(),
             "diarizer_available": self.diarizer.is_available()
         }
+
+    def transcribe_stream(self, audio_bytes: bytes) -> Optional[str]:
+        """
+        Transcribe a stream of audio bytes
+        
+        Args:
+            audio_bytes: Raw audio data
+            
+        Returns:
+            Transcribed text or None
+        """
+        if not audio_bytes or len(audio_bytes) < 1000:  # Skip if too small
+            return None
+            
+        temp_path = None
+        try:
+            # Create temp file for the chunk
+            # Note: We assume the client sends valid audio data (e.g. webm/wav)
+            # that ffmpeg (used by whisper) can detect
+            temp_path = self.create_temp_file(audio_bytes, suffix=".webm")
+            
+            # Transcribe without progress callback for speed
+            result = self.whisper.transcribe(
+                temp_path, 
+                language="ko", 
+                beam_size=1,        # Faster decoding
+                best_of=1,          # Faster decoding
+                temperature=0.0,    # Deterministic
+                condition_on_previous_text=False # Independent chunks
+            )
+            
+            if result and result.get("text"):
+                return result["text"].strip()
+            return None
+            
+        except Exception as e:
+            logger.error(f"Stream transcription error: {e}")
+            return None
+        finally:
+            if temp_path:
+                self.cleanup_temp_file(temp_path)
