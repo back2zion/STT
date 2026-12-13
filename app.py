@@ -128,7 +128,7 @@ async def health_check():
 async def get_index(request: Request):
     """Serve main application page"""
     try:
-        return templates.TemplateResponse("index.html", {"request": request})
+        return templates.TemplateResponse(request, "index.html")
     except Exception as e:
         logger.error(f"Failed to serve main page: {e}")
         return HTMLResponse(

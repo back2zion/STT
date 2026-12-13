@@ -149,7 +149,7 @@ async def health_check():
 @app.get("/", response_class=HTMLResponse)
 async def get_index(request: Request):
     """Main page"""
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse(request, "index.html")
 
 @app.post("/api/transcribe")
 async def transcribe_audio(

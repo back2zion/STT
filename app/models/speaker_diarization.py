@@ -38,7 +38,7 @@ class SpeakerDiarization:
             
             self.pipeline = Pipeline.from_pretrained(
                 self.model_name,
-                use_auth_token=hf_token
+                token=hf_token
             )
             
             # Set device
@@ -73,6 +73,8 @@ class SpeakerDiarization:
         try:
             # Perform diarization
             diarization = self.pipeline(audio_path, num_speakers=num_speakers)
+            # pyannote.audio 4.x returns DiarizeOutput instead of an Annotation
+            diarization = getattr(diarization, "speaker_diarization", diarization)
             
             # Process results
             speakers = self._process_diarization_results(diarization, audio_path)
